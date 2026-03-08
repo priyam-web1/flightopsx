@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script defer src="https://cloud.umami.is/script.js" data-website-id="7f2880a0-ae90-4a38-a31f-39411c222efe"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <title>Priyam's Web</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Roboto+Mono:wght@700&display=swap');
+
+        :root {
+            --priyam-green: #6da03f;
+            --ui-white: #ffffff;
+            --space-black: #05070a;
+            --panel-gray: #1a1f26;
+        }
+
+        * { box-sizing: border-box; }
+        body, html { 
+            margin: 0; padding: 0; width: 100%; height: 100%; 
+            background: #000; overflow: hidden;
+            display: flex; align-items: center; justify-content: center;
+        }
+
+        #game-frame {
+            position: relative; width: 450px; height: 750px;
+            background: var(--space-black); border: 4px solid #111;
+            box-shadow: 0 0 100px rgba(0,0,0,1);
+            overflow: hidden;
+        }
+
+        /* HIGH-VISIBILITY HUD */
+        #ui-layer {
+            position: absolute; inset: 0; pointer-events: none; z-index: 100;
+            padding: 20px;
+        }
+
+        .header { display: flex; justify-content: space-between; align-items: flex-start; }
+        
+        .brand-box {
+            background: rgba(0,0,0,0.8); border-left: 5px solid var(--priyam-green);
+            padding: 10px 15px; border-radius: 0 4px 4px 0;
+        }
+        .brand-box h2 { 
+            margin: 0; font-family: 'Orbitron'; font-size: 16px; 
+            color: var(--ui-white); letter-spacing: 1px;
+        }
+        .brand-box span { 
+            font-family: 'Roboto Mono'; font-size: 9px; 
+            color: var(--priyam-green); text-transform: uppercase;
+        }
+
+        #score-card {
+            background: var(--priyam-green); color: #000;
+            padding: 5px 15px; border-radius: 4px; font-family: 'Orbitron';
+            text-align: right; box-shadow: 0 4px 15px rgba(109, 160, 63, 0.4);
+        }
+        #score-val { font-size: 32px; font-weight: 900; display: block; }
+        .score-label { font-size: 9px; text-transform: uppercase; }
+
+        /* SCREENS */
+        .full-screen {
+            position: absolute; inset: 0; z-index: 200;
+            background: rgba(5, 7, 10, 0.98);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .hidden { display: none; }
+
+        .menu-title { font-family: 'Orbitron'; font-size: 32px; color: #fff; margin-bottom: 40px; text-align: center; }
+        .menu-title span { color: var(--priyam-green); }
+
+        .btn-mode {
+            width: 320px; background: var(--panel-gray); border: 1px solid #333;
+            padding: 20px; margin: 10px; border-radius: 8px; cursor: pointer;
+            transition: 0.2s; display: flex; justify-content: space-between; align-items: center;
+        }
+        .btn-mode:hover { background: #252b33; border-color: var(--priyam-green); transform: scale(1.02); }
+        .btn-mode .name { font-family: 'Orbitron'; font-size: 14px; color: #fff; text-transform: uppercase; }
+        .btn-mode .diff { font-family: 'Roboto Mono'; font-size: 10px; color: var(--priyam-green); }
+
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+
+    <div id="game-frame">
+        <div id="ui-layer">
+            <div class="header">
+                <div class="brand-box">
+                    <h2>PRIYAM'S WEB</h2>
+                    <span>Flight OpsX v6.1</span>
+                </div>
+                <div id="score-card">
+                    <span id="score-val">0</span>
+                    <span class="score-label">Distance</span>
+                </div>
+            </div>
+        </div>
+
+        <div id="screen-start" class="full-screen">
+            <div class="menu-title">VOID<span>NAV</span></div>
+            <div class="btn-mode" onclick="Engine.start('easy')">
+                <span class="name">Stable Orbit</span>
+                <span class="diff">Easy</span>
+            </div>
+            <div class="btn-mode" onclick="Engine.start('medium')">
+                <span class="name">Asteroid Belt</span>
+                <span class="diff">Normal</span>
+            </div>
+            <div class="btn-mode" onclick="Engine.start('hard')">
+                <span class="name">Singularity</span>
+                <span class="diff">Hard</span>
+            </div>
+            <p style="color:#555; font-size:9px; margin-top:40px; letter-spacing:3px;">TRADEMARK PRIYAMSWEB</p>
+        </div>
+
+        <div id="screen-death" class="full-screen hidden">
+            <h1 style="color:#ff4757; font-family:'Orbitron';">MISSION FAILED</h1>
+            <p style="color:#fff; font-family:'Roboto Mono';">Score Achieved</p>
+            <div id="final-score" style="font-size:70px; font-family:'Orbitron'; color:#fff; margin:20px 0;">0</div>
+            <div class="btn-mode" onclick="location.reload()" style="justify-content:center; background:var(--priyam-green);">
+                <span class="name" style="color:#000">Restart Systems</span>
+            </div>
+        </div>
+
+        <canvas id="mainCanvas"></canvas>
+    </div>
+
+<script>
+/**
+ * PRIYAMSWEB VOID ENGINE 6.1
+ * Focus: High Performance, Visibility, and Industrial Space Aesthetics
+ */
+
+const Engine = {
+    canvas: document.getElementById('mainCanvas'),
+    ctx: null, width: 450, height: 750,
+    active: false, score: 0, frame: 0,
+    
+    ship: null, obstacles: [], stars: [],
+    settings: null,
+
+    modes: {
+        easy:   { gap: 220, gravity: 0.34, jump: -6.8, speed: 6.25, freq: 80 },
+        medium: { gap: 200, gravity: 0.52, jump: -9.2, speed: 7, freq: 65 },
+        hard:   { gap: 150, gravity: 0.75, jump: -11.0, speed: 8, freq: 45 }
+    },
+
+    init() {
+        this.ctx = this.canvas.getContext('2d');
+        this.canvas.width = this.width;
+        this.canvas.height = this.height;
+        for(let i=0; i<80; i++) this.stars.push({x: Math.random()*this.width, y: Math.random()*this.height, s: Math.random()*2, v: Math.random()*2 + 1});
+        this.bind();
+        this.renderMenuBg();
+    },
+
+    bind() {
+    const input = () => {
+        if(this.active) {
+            this.ship.flap();
+        }
+    };
+
+    // Mouse click
+    window.addEventListener('mousedown', input);
+
+    // Touch (mobile)
+    window.addEventListener('touchstart', e => {
+        e.preventDefault();
+        input();
+    });
+
+    // Spacebar
+    window.addEventListener('keydown', (e) => {
+        if(e.code === "Space") {
+            e.preventDefault();
+            input();
+        }
+    });
+},
+
+    start(mode) {
+        this.settings = this.modes[mode];
+        this.ship = new Rocket(this.ctx);
+        this.obstacles = [];
+        this.score = 0;
+        this.frame = 0;
+        this.active = true;
+        document.getElementById('screen-start').classList.add('hidden');
+        document.getElementById('screen-death').classList.add('hidden');
+        this.loop();
+    },
+
+    die() {
+        this.active = false;
+        document.getElementById('final-score').innerText = this.score;
+        document.getElementById('screen-death').classList.remove('hidden');
+    },
+
+    update() {
+        this.frame++;
+        this.ship.update(this.settings.gravity);
+
+        if(this.ship.y > this.height || this.ship.y < 0) this.die();
+
+        // Parallax Stars
+        this.stars.forEach(s => {
+            s.x -= s.v * (this.settings.speed * 0.2);
+            if(s.x < 0) s.x = this.width;
+        });
+
+        // Obstacles (Space Structures)
+        if(this.frame % this.settings.freq === 0) {
+            this.obstacles.push(new SpaceStructure(this.width, this.height, this.settings.gap));
+        }
+
+        for(let i=this.obstacles.length-1; i>=0; i--) {
+            let o = this.obstacles[i];
+            o.x -= this.settings.speed;
+
+            // Collision
+            if(o.hits(this.ship)) this.die();
+
+            // Scoring
+            if(!o.passed && this.ship.x > o.x + o.w) {
+                this.score++;
+                o.passed = true;
+                document.getElementById('score-val').innerText = this.score;
+            }
+
+            if(o.x < -150) this.obstacles.splice(i, 1);
+        }
+    },
+
+    draw() {
+        // Clear with slight trail
+        this.ctx.fillStyle = '#05070a';
+        this.ctx.fillRect(0,0,this.width, this.height);
+
+        // Grid lines for depth
+        this.ctx.strokeStyle = '#0d1117';
+        for(let i=0; i<this.width; i+=40) {
+            this.ctx.beginPath(); this.ctx.moveTo(i, 0); this.ctx.lineTo(i, this.height); this.ctx.stroke();
+        }
+
+        // Stars
+        this.ctx.fillStyle = "#444";
+        this.stars.forEach(s => this.ctx.fillRect(s.x, s.y, s.s, s.s));
+
+        this.obstacles.forEach(o => o.draw(this.ctx));
+        this.ship.draw();
+    },
+
+    loop() {
+        if(!this.active) return;
+        this.update();
+        this.draw();
+        requestAnimationFrame(() => this.loop());
+    },
+
+    renderMenuBg() {
+        this.ctx.fillStyle = '#05070a';
+        this.ctx.fillRect(0,0,this.width, this.height);
+    }
+};
+
+class Rocket {
+    constructor(ctx) {
+        this.ctx = ctx;
+        this.x = 80; this.y = 300;
+        this.v = 0; this.angle = 0;
+    }
+    flap() { this.v = Engine.settings.jump; }
+    update(g) {
+        this.v += g;
+        this.y += this.v;
+        this.angle = Math.max(-0.5, Math.min(0.5, this.v * 0.08));
+    }
+    draw() {
+        this.ctx.save();
+        this.ctx.translate(this.x, this.y);
+        this.ctx.rotate(this.angle);
+
+        // Rocket Body (Industrial Green)
+        this.ctx.fillStyle = '#6da03f';
+        this.ctx.beginPath();
+        this.ctx.moveTo(25, 0);
+        this.ctx.lineTo(-15, -12);
+        this.ctx.lineTo(-10, 0);
+        this.ctx.lineTo(-15, 12);
+        this.ctx.fill();
+
+        // Engine glow
+        this.ctx.fillStyle = '#ff6b1a';
+        this.ctx.fillRect(-18, -4, 5, 8);
+
+        this.ctx.restore();
+    }
+}
+
+class SpaceStructure {
+    constructor(w, h, gap) {
+        this.x = w; this.w = 70; this.gap = gap;
+        this.top = Math.random() * (h - gap - 250) + 125;
+        this.passed = false;
+    }
+    hits(r) {
+        if(r.x + 15 > this.x && r.x - 15 < this.x + this.w) {
+            if(r.y - 8 < this.top || r.y + 8 > this.top + this.gap) return true;
+        }
+        return false;
+    }
+    draw(ctx) {
+        const drawPart = (y, height) => {
+            // Main structure (Dark Steel)
+            ctx.fillStyle = '#1c2229';
+            ctx.fillRect(this.x, y, this.w, height);
+
+            // Tech ribs
+            ctx.fillStyle = '#2a333d';
+            for(let i=0; i<height; i+=40) {
+                ctx.fillRect(this.x, y + i, this.w, 15);
+            }
+
+            // Hazard lights
+            ctx.fillStyle = '#6da03f';
+            if(y === 0) ctx.fillRect(this.x + 10, this.top - 10, 50, 5); // Bottom of top pipe
+            else ctx.fillRect(this.x + 10, y + 5, 50, 5); // Top of bottom pipe
+        };
+
+        drawPart(0, this.top);
+        drawPart(this.top + this.gap, 750);
+    }
+}
+
+Engine.init();
+</script>
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("service-worker.js")
+  .then(() => console.log("Service Worker Registered"));
+}
+
+</script>
+</body>
+</html>
